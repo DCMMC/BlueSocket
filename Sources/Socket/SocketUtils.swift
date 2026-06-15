@@ -191,6 +191,12 @@ extension fd_set {
 	/// - Parameter fd:	The fd to add to the fd_set
 	///
 	public mutating func set(_ fd: Int32) {
+		// PATCH (AeroSpace fd_set overflow fix): an out-of-range fd — negative from a
+		// socket closed concurrently between wait()'s validation loop and this call, or
+		// >= FD_SETSIZE — would index past the stack fd_set array and trip the stack
+		// canary (SIGABRT "stack buffer overflow"). Such an fd can't legitimately be in
+		// the set, so treat set/clear as no-ops and isSet as false for it.
+		guard fd >= 0 && Int(fd) < Int(__DARWIN_FD_SETSIZE) else { return }
 		let (index, mask) = fd_set.address(for: fd)
 		withCArrayAccess { $0[index] |= mask }
 	}
@@ -201,6 +207,7 @@ extension fd_set {
 	/// - Parameter fd:	The fd to clear from the fd_set
 	///
 	public mutating func clear(_ fd: Int32) {
+		guard fd >= 0 && Int(fd) < Int(__DARWIN_FD_SETSIZE) else { return }
 		let (index, mask) = fd_set.address(for: fd)
 		withCArrayAccess { $0[index] &= ~mask }
 	}
@@ -213,6 +220,7 @@ extension fd_set {
 	///	- Returns:	`True` if present, `false` otherwise.
 	///
 	public mutating func isSet(_ fd: Int32) -> Bool {
+		guard fd >= 0 && Int(fd) < Int(__DARWIN_FD_SETSIZE) else { return false }
 		let (index, mask) = fd_set.address(for: fd)
 		return withCArrayAccess { $0[index] & mask != 0 }
 	}
